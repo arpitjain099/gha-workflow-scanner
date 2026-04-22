@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+.env
+
+# Scan output (per-run, not committed)
+*_vuln_scan.json
+*_vuln_scan_v2.json
+*_sha_audit.json
+*_sha_audit.md
+*_workflow_audit.json
+*_workflow_audit.md
