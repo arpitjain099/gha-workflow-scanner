@@ -123,7 +123,7 @@ All GitHub API calls go through `gh api`. No token is handled directly by the sc
 ```bash
 git clone https://github.com/arpitjain099/gha-workflow-scanner.git
 cd gha-workflow-scanner
-pip install pyyaml
+pip install -r requirements.txt
 
 # Run the mitigation-aware scanner against an org
 python3 scan_workflow_vulns_v2.py apache --verbose
