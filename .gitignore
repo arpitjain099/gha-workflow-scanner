@@ -16,3 +16,8 @@ venv/
 *_sha_audit.md
 *_workflow_audit.json
 *_workflow_audit.md
+
+# Scan output. Contains per-repo findings, including undisclosed ones.
+corpus_vuln_scan_*.json
+*_vuln_scan_v*.json
+cache/

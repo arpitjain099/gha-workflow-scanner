@@ -645,7 +645,8 @@ def scan_artifact_poisoning_v2(
 
     def _is_dependabot_gated(doc: dict) -> bool:
         # Look for a top-level or job-level `if: github.actor != 'dependabot[bot]'`
-        text = json.dumps(doc)
+        # YAML timestamps parse to datetime, which json cannot serialise.
+        text = json.dumps(doc, default=str)
         return "dependabot[bot]" in text
 
     for filename, (content, doc) in workflows.items():
@@ -876,27 +877,19 @@ def main():
         sys.exit(2)
 
     org = args[0]
-
-    # Check for a cached inventory; otherwise fetch live from the API
-    inv_path = os.path.join(HERE, "inventory", f"{org}.json")
+    inv_path = os.path.join(HERE, "top30", f"{org}.json")
     if not os.path.exists(inv_path):
-        inv_dir = os.path.join(HERE, "inventory")
-        if os.path.isdir(inv_dir):
-            for f in os.listdir(inv_dir):
-                if f.lower() == f"{org.lower()}.json":
-                    inv_path = os.path.join(inv_dir, f)
-                    break
+        # try case-insensitive
+        for f in os.listdir(os.path.join(HERE, "top30")):
+            if f.lower() == f"{org.lower()}.json":
+                inv_path = os.path.join(HERE, "top30", f)
+                break
+    if not os.path.exists(inv_path):
+        print(f"ERROR: inventory not found at {inv_path}", file=sys.stderr)
+        sys.exit(1)
 
-    if os.path.exists(inv_path):
-        with open(inv_path) as f:
-            repos = json.load(f)
-    else:
-        print(f"Fetching repo list for {org} from GitHub API...", file=sys.stderr)
-        rc, out = v1.gh_api(f"/orgs/{org}/repos?sort=pushed&direction=desc&per_page=30")
-        if rc != 0:
-            print(f"ERROR: could not fetch repos for {org}", file=sys.stderr)
-            sys.exit(1)
-        repos = json.loads(out)
+    with open(inv_path) as f:
+        repos = json.load(f)
     candidates = [r for r in repos if not r.get("archived") and not r.get("fork")]
     print(f"v2 scan: {len(candidates)} repos in {org}...", file=sys.stderr)
 
@@ -941,7 +934,7 @@ def main():
         "class_breakdown": class_counts,
         "repos_scanned": repos_scanned,
     }
-    out_path = f"{org}_vuln_scan_v2.json"
+    out_path = os.path.join(HERE, f"{org}_vuln_scan_v2.json")
     with open(out_path, "w") as f:
         json.dump(report, f, indent=2)
 

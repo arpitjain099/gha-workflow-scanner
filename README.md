@@ -65,7 +65,49 @@ Without an explicit `permissions:` block, the default `GITHUB_TOKEN` holds broad
 
 ## Tools
 
-### `scan_workflow_vulns_v2.py` - Mitigation-Aware CI/CD Vulnerability Scanner
+### `scan_workflow_vulns_v3.py` - triage layer (use this one)
+
+v3 is what you want. It keeps every detector from v2 and adds the triage that decides
+whether a flag is reachable by someone outside the project.
+
+- **Gate model.** Recognises insider-only comparisons (against `github.repository` or a
+  literal `org/repo`), actor and comment-author allowlists, `author_association` checks,
+  maintainer-applied labels, protected `environment:` blocks, `merged == true`, and the
+  policy-job shape where one job computes an authorization decision and the rest depend on
+  its output. Gates are resolved through `needs:`, because a job whose dependency is
+  skipped is itself skipped.
+- **Trigger reachability.** An interpolated expression is only a finding if one of the
+  workflow's own triggers can populate it. `github.head_ref` in a `push`-only workflow is
+  empty and gets suppressed rather than reported.
+- **Fork context.** Under a plain `pull_request` trigger a fork gets a read-only token and
+  no secrets, so the ceiling is code execution on a throwaway runner. Those come out
+  MEDIUM, not HIGH.
+- **`workflow_run` provenance.** Resolves the named upstream workflows in the same repo. If
+  every one of them only fires on base-repo events, `head_branch` is not outsider
+  controlled and the finding is suppressed.
+- **`scan_poisoned_env_chain`.** A chained class: a privileged job downloads an artifact, a
+  value is lifted out of it into `$GITHUB_ENV`, and a later step interpolates
+  `${{ env.NAME }}` into a `run:` script. Every hop looks harmless alone, which is why
+  single-step detectors miss it.
+
+```sh
+python3 scan_workflow_vulns_v3.py <org>
+```
+
+Findings carry `severity`, `severity_after_hardening`, `gates`, `reachable_triggers` and a
+`triage` string saying in plain words why the severity moved. On a 2608-repository corpus
+this took 41 HIGH-or-CRITICAL flags from v2 down to zero, and every one of the 41 was
+confirmed by hand to be unreachable. See [RESULTS.md](RESULTS.md).
+
+### Scanning a whole corpus offline
+
+`fetch_corpus.py` caches every workflow file for a list of repositories, then
+`run_corpus_scan_v3.py` scans the cache. Listing uses the REST API, file bodies come from
+`raw.githubusercontent.com`, so a 2608-repo fetch stays well inside the hourly budget and
+the scan itself costs nothing. Point both at a JSON list of `{"full_name": "org/repo"}`
+via `CORPUS_REPOS`, and at a cache directory via `CORPUS_CACHE`.
+
+### `scan_workflow_vulns_v2.py` - mitigation-aware scanner (superseded by v3)
 
 The primary scanner. Detects all five vulnerability classes with hardening-aware severity adjustment.
 
@@ -125,7 +167,7 @@ git clone https://github.com/arpitjain099/gha-workflow-scanner.git
 cd gha-workflow-scanner
 pip install -r requirements.txt
 
-# Run the mitigation-aware scanner against an org
+# Run the scanner against an org
 python3 scan_workflow_vulns_v2.py apache --verbose
 
 # Audit SHA pinning across an org's workflows
@@ -177,6 +219,12 @@ This tooling is for defensive security auditing. If you find a genuine vulnerabi
 - Do not open public issues or PRs that describe the exploitation path for unpatched vulnerabilities
 - Follow coordinated disclosure practices
 - All machine-generated findings should be **manually verified** before any disclosure
+
+## Measured results
+
+[RESULTS.md](RESULTS.md) has the August 2026 corpus run: 99 organizations, 2608
+repositories, 14482 workflow files, and what survived triage. Read it before trusting any
+severity this tool prints.
 
 ## Related work
 
